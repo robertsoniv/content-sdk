@@ -71,6 +71,7 @@
 - [AppPlaceholderProps](type-aliases/AppPlaceholderProps.md)
 - [BYOCComponentParams](type-aliases/BYOCComponentParams.md)
 - [BYOCComponentProps](type-aliases/BYOCComponentProps.md)
+- [BYOCServerWrapperProps](type-aliases/BYOCServerWrapperProps.md)
 - [ComponentMap](type-aliases/ComponentMap.md)
 - [DynamicComponent](type-aliases/DynamicComponent.md)
 - [EnhancedOmit](type-aliases/EnhancedOmit.md)
@@ -86,6 +87,8 @@
 - [PageMode](type-aliases/PageMode.md)
 - [ReactContentSdkComponent](type-aliases/ReactContentSdkComponent.md)
 - [ReactModule](type-aliases/ReactModule.md)
+- [VariantsModule](type-aliases/VariantsModule.md)
+- [WithVariantsProps](type-aliases/WithVariantsProps.md)
 
 ## Variables
 
@@ -123,6 +126,7 @@
 - [getChildPlaceholder](functions/getChildPlaceholder.md)
 - [getDesignLibraryStylesheetLinks](functions/getDesignLibraryStylesheetLinks.md)
 - [getFieldValue](functions/getFieldValue.md)
+- [hasBYOCDataSourceRequest](functions/hasBYOCDataSourceRequest.md)
 - [JsonLdSchema](functions/JsonLdSchema.md)
 - [noopLoadImportMap](functions/noopLoadImportMap.md)
 - [Placeholder](functions/Placeholder.md)
@@ -137,6 +141,7 @@
 - [withFieldMetadata](functions/withFieldMetadata.md)
 - [withPlaceholder](functions/withPlaceholder.md)
 - [~~withSitecore~~](functions/withSitecore.md)
+- [withVariants](functions/withVariants.md)
 
 ## References
 

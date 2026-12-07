@@ -165,10 +165,13 @@ export type BYOCComponentParams = {
 // @public
 export type BYOCComponentProps = BYOCComponentClientProps & BYOCServerProps;
 
-// Warning: (ae-forgotten-export) The symbol "BYOCServerWrapperProps" needs to be exported by the entry point api-surface.d.ts
-//
 // @public
 export const BYOCServerWrapper: (props: BYOCServerWrapperProps) => Promise<React_2.JSX.Element>;
+
+// @public
+export type BYOCServerWrapperProps = BYOCComponentProps & {
+    rendering: ComponentRendering;
+};
 
 // @public
 const BYOCWrapper: (props: BYOCComponentProps) => JSX_2.Element;
@@ -431,6 +434,9 @@ export { GraphQLRequestClient }
 export { GraphQLRequestClientFactoryConfig }
 
 export { hasVariantSpecs }
+
+// @public
+export function hasBYOCDataSourceRequest(params: BYOCComponentParams): boolean;
 
 // @public
 const Image_2: React_2.FC<ImageProps>;
@@ -1070,6 +1076,10 @@ export { validateSelections }
 export { Variant }
 
 export { VariantSpec }
+// @public
+export type VariantsModule = {
+    [exportName: string]: unknown;
+};
 
 // Warning: (ae-forgotten-export) The symbol "ComponentProps" needs to be exported by the entry point api-surface.d.ts
 // Warning: (ae-forgotten-export) The symbol "WrapperProps" needs to be exported by the entry point api-surface.d.ts
@@ -1114,9 +1124,18 @@ export const withPlaceholder: <T extends ComponentProps, W extends T & WrapperPr
 // @public @deprecated (undocumented)
 export function withSitecore(options?: UseSitecoreOptions): <ComponentProps extends Partial<SitecoreProviderState> & Pick<SitecoreProviderState, "page">>(Component: React_2.ComponentType<ComponentProps>) => (props: WithSitecoreHocProps<ComponentProps>) => React_2.JSX.Element;
 
+// @public
+export const withVariants: (variantsModule: VariantsModule) => ComponentType<WithVariantsProps>;
+
+// @public
+export type WithVariantsProps = {
+    [prop: string]: unknown;
+    rendering?: ComponentRendering;
+};
+
 // Warnings were encountered during analysis:
 //
-// src/components/FEaaS/models.ts:96:3 - (ae-forgotten-export) The symbol "RevisionType" needs to be exported by the entry point api-surface.d.ts
+// src/components/FEaaS/models.ts:100:3 - (ae-forgotten-export) The symbol "RevisionType" needs to be exported by the entry point api-surface.d.ts
 // src/components/SitecoreProvider.tsx:97:30 - (ae-forgotten-export) The symbol "SitecoreProviderProps" needs to be exported by the entry point api-surface.d.ts
 
 // (No @packageDocumentation comment for this package)

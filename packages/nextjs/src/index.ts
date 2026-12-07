@@ -120,6 +120,7 @@ export {
 } from '@sitecore-content-sdk/react';
 export { FEaaSWrapper };
 export { FEaaSCacheComponentsServerWrapper } from './components/FEaaSCacheComponentsServerWrapper';
+export { BYOCCacheComponentsServerWrapper } from './components/BYOCCacheComponentsServerWrapper';
 export { BYOCWrapper };
 
 export {
@@ -147,6 +148,9 @@ export {
   BYOCComponentParams,
   BYOCComponent,
   BYOCComponentProps,
+  BYOCServerWrapperProps,
+  fetchBYOCComponentServerProps,
+  hasBYOCDataSourceRequest,
   getDesignLibraryStylesheetLinks,
   JsonLdSchema,
   JsonLdSchemaProps,
@@ -176,6 +180,9 @@ export {
   AppPlaceholder,
   AppPlaceholderProps,
   renderEmptyPlaceholder,
+  withVariants,
+  WithVariantsProps,
+  VariantsModule,
 } from '@sitecore-content-sdk/react';
 
 export { initContentSdk } from '@sitecore-content-sdk/core';

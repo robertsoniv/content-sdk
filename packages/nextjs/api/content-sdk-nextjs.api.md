@@ -13,6 +13,7 @@ import { BYOCComponent } from '@sitecore-content-sdk/react';
 import { BYOCComponentParams } from '@sitecore-content-sdk/react';
 import { BYOCComponentProps } from '@sitecore-content-sdk/react';
 import { BYOCServerWrapper } from '@sitecore-content-sdk/react';
+import { BYOCServerWrapperProps } from '@sitecore-content-sdk/react';
 import { BYOCWrapper as BYOCWrapper_2 } from '@sitecore-content-sdk/react';
 import { CacheClient } from '@sitecore-content-sdk/core';
 import { CacheOptions } from '@sitecore-content-sdk/core';
@@ -68,6 +69,7 @@ import { FEaaSComponentProps } from '@sitecore-content-sdk/react';
 import { FEaaSServerWrapper } from '@sitecore-content-sdk/react';
 import { FEaaSServerWrapperProps } from '@sitecore-content-sdk/react';
 import { FEaaSWrapper as FEaaSWrapper_2 } from '@sitecore-content-sdk/react';
+import { fetchBYOCComponentServerProps } from '@sitecore-content-sdk/react';
 import { fetchFEaaSComponentServerProps } from '@sitecore-content-sdk/react';
 import { FetchOptions } from '@sitecore-content-sdk/content/client';
 import { Field } from '@sitecore-content-sdk/content/layout';
@@ -100,6 +102,7 @@ import { GraphQLRequestClient } from '@sitecore-content-sdk/content/client';
 import { GraphQLRequestClientFactory } from '@sitecore-content-sdk/content/client';
 import { GraphQLRequestClientFactory as GraphQLRequestClientFactory_2 } from '@sitecore-content-sdk/core';
 import { GraphQLRequestClientFactoryConfig } from '@sitecore-content-sdk/content/client';
+import { hasBYOCDataSourceRequest } from '@sitecore-content-sdk/react';
 import { HTMLLink } from '@sitecore-content-sdk/content';
 import { HTMLScript } from '@sitecore-content-sdk/content';
 import { Image as Image_2 } from '@sitecore-content-sdk/react';
@@ -216,6 +219,7 @@ import { Text as Text_2 } from '@sitecore-content-sdk/react';
 import { TextField } from '@sitecore-content-sdk/react';
 import { useSitecore } from '@sitecore-content-sdk/react';
 import { VerifiedShopperToken } from '@sitecore-content-sdk/commerce';
+import { VariantsModule } from '@sitecore-content-sdk/react';
 import { withAppPlaceholder } from '@sitecore-content-sdk/react';
 import { withDatasourceCheck } from '@sitecore-content-sdk/react';
 import { withEditorChromes } from '@sitecore-content-sdk/react';
@@ -223,6 +227,8 @@ import { withEmptyFieldEditingComponent } from '@sitecore-content-sdk/react';
 import { withFieldMetadata } from '@sitecore-content-sdk/react';
 import { withPlaceholder } from '@sitecore-content-sdk/react';
 import { withSitecore } from '@sitecore-content-sdk/react';
+import { withVariants } from '@sitecore-content-sdk/react';
+import { WithVariantsProps } from '@sitecore-content-sdk/react';
 import { WriteImportMapArgs } from '@sitecore-content-sdk/content/node-tools';
 
 // @public
@@ -293,6 +299,9 @@ export type BuildSitecoreItemCacheTagParams = {
     locale: string;
 };
 
+// @public
+export const BYOCCacheComponentsServerWrapper: (props: BYOCServerWrapperProps) => React_2.JSX.Element;
+
 export { BYOCClientWrapper }
 
 export { BYOCComponent }
@@ -302,6 +311,8 @@ export { BYOCComponentParams }
 export { BYOCComponentProps }
 
 export { BYOCServerWrapper }
+
+export { BYOCServerWrapperProps }
 
 declare namespace BYOCWrapper {
     export {
@@ -661,6 +672,8 @@ declare namespace FEaaSWrapper {
 }
 export { FEaaSWrapper }
 
+export { fetchBYOCComponentServerProps }
+
 export { fetchFEaaSComponentServerProps }
 
 export { Field }
@@ -750,6 +763,8 @@ export { GraphQLRequestClientFactoryConfig }
 
 // @public
 export const handleEditorFastRefresh: (forceReload?: boolean) => void;
+
+export { hasBYOCDataSourceRequest }
 
 // @public
 export class HealthcheckMiddleware {
@@ -1336,6 +1351,7 @@ export function useComponentProps<ComponentData>(componentUid: string | undefine
 export { useSitecore }
 
 export { VerifiedShopperToken }
+export { VariantsModule }
 
 export { withAppPlaceholder }
 
@@ -1350,6 +1366,10 @@ export { withFieldMetadata }
 export { withPlaceholder }
 
 export { withSitecore }
+
+export { withVariants }
+
+export { WithVariantsProps }
 
 // @public
 export const writeImportMap: (args: WriteImportMapArgs) => (input: {
