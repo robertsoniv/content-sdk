@@ -7,11 +7,19 @@ import {
   CommerceTokenClient,
   CommerceTokenStore,
   EdgeTokenClient,
+  LoginOptions,
+  LoginResult,
   MeUser,
   OrderCloudService,
+  PasswordResetRequestInput,
   ProductLineItemDraft,
+  RegisterResult,
+  ResetPasswordInput,
+  RetrieveUsernameInput,
   RouteHandlerTokenClient,
   SessionChangeEvent,
+  ShopperCredentials,
+  ShopperRegistration,
   ShopperSession,
   ShopperSessionManager,
   ShopperUserType,
@@ -22,6 +30,11 @@ import {
 } from '@sitecore-content-sdk/commerce';
 import { useSitecore } from '../components/SitecoreProvider';
 import type { CartData, CartReset } from './useCart';
+import type {
+  ShopperAccountAction,
+  ShopperAccountActionState,
+  ShopperAccountActionsState,
+} from './useShopper';
 
 /**
  * How the provider obtains and stores shopper tokens.
@@ -143,6 +156,7 @@ export interface CommerceInternalContextValue {
   sessionVersion: number;
   shopper: ShopperState;
   cart: CartInternalState;
+  account: ShopperAccountActionsState;
   loadShopper(force?: boolean): Promise<void>;
   /**
    * Current identity version, read synchronously (updated before `sessionVersion` re-renders).
@@ -166,6 +180,12 @@ export interface CommerceInternalContextValue {
   removeCartLineItem(lineItemId: string): Promise<void>;
   clearCart(): Promise<void>;
   acknowledgeCartReset(): void;
+  login(credentials: ShopperCredentials, options?: LoginOptions): Promise<LoginResult>;
+  logout(): Promise<void>;
+  register(registration: ShopperRegistration): Promise<RegisterResult>;
+  retrieveUsername(input: RetrieveUsernameInput): Promise<void>;
+  requestPasswordReset(input: PasswordResetRequestInput): Promise<void>;
+  resetPassword(input: ResetPasswordInput): Promise<void>;
 }
 
 /**
@@ -207,6 +227,30 @@ const IDLE_CART: CartInternalState = {
   isMutating: false,
   error: null,
   reset: null,
+};
+
+const actionState = (
+  status: ShopperAccountActionState['status'],
+  error: CommerceError | null = null
+): ShopperAccountActionState => ({ status, isLoading: status === 'loading', error });
+
+const IDLE_ACTION = actionState('idle');
+const IDLE_ACCOUNT: ShopperAccountActionsState = {
+  login: IDLE_ACTION,
+  logout: IDLE_ACTION,
+  register: IDLE_ACTION,
+  retrieveUsername: IDLE_ACTION,
+  requestPasswordReset: IDLE_ACTION,
+  resetPassword: IDLE_ACTION,
+};
+
+const resolveResetUrl = (url: string): string => {
+  if (typeof window === 'undefined' || typeof url !== 'string') return url;
+  try {
+    return new URL(url, window.location.origin).toString();
+  } catch {
+    return url;
+  }
 };
 
 const toError = (error: unknown): CommerceError =>
@@ -305,6 +349,7 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
   const [sessionVersion, setSessionVersion] = useState(0);
   const [shopper, setShopper] = useState<ShopperState>(IDLE_SHOPPER);
   const [cart, setCart] = useState<CartInternalState>(IDLE_CART);
+  const [account, setAccount] = useState<ShopperAccountActionsState>(IDLE_ACCOUNT);
 
   // identity version, bumped synchronously by session events so loads can read it immediately
   const versionRef = useRef(0);
@@ -314,6 +359,9 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
   const cartLoadedVersionRef = useRef<number | null>(null);
   const cartMutationQueueRef = useRef(Promise.resolve());
   const activeCartMutationsRef = useRef(0);
+  // serializes login/registration/logout; cart loads wait so they see the reconciled cart
+  const identityQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingIdentityOpsRef = useRef(0);
 
   useEffect(() => {
     // reset only when the setup changes after mount; child effects may already have updated state
@@ -323,6 +371,7 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
       setLastSessionChange(null);
       setShopper(IDLE_SHOPPER);
       setCart(IDLE_CART);
+      setAccount(IDLE_ACCOUNT);
       setError(configError);
       setStatus(configError ? 'error' : 'idle');
       shopperRef.current?.controller?.abort();
@@ -343,11 +392,12 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
         cartLoadedVersionRef.current = null;
         setCart((current) => ({
           ...IDLE_CART,
+          // explicit login/registration/logout is not a lost cart
           reset:
-            event.reason === 'replaced' && event.previousUserType === 'anonymous'
-              ? { reason: 'session-replaced' }
-              : event.reason === 'acquired' || event.reason === 'cleared'
+            event.cause || event.reason === 'acquired' || event.reason === 'cleared'
               ? null
+              : event.reason === 'replaced' && event.previousUserType === 'anonymous'
+              ? { reason: 'session-replaced' }
               : current.reset,
         }));
         setSessionVersion(versionRef.current);
@@ -546,6 +596,10 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
       try {
         await ensureSession();
         if (signal?.aborted) return;
+        while (pendingIdentityOpsRef.current > 0) {
+          await identityQueueRef.current;
+          if (signal?.aborted) return;
+        }
         const version = getSessionVersion();
         if (!force && cartLoadedVersionRef.current === version) {
           setCart((current) => ({ ...current, isRefetching: false }));
@@ -670,6 +724,98 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
     setCart((current) => (current.reset ? { ...current, reset: null } : current));
   }, []);
 
+  const runAccountAction = useCallback(
+    <T,>(
+      action: ShopperAccountAction,
+      changesIdentity: boolean,
+      operation: (service: OrderCloudService) => Promise<T>
+    ): Promise<T> => {
+      if (!setup) return Promise.reject(configError as CommerceError);
+      if (isEditing) {
+        return Promise.reject(
+          new CommerceError(
+            'Shopper account operations are disabled in editing, preview and Design Library modes.',
+            { source: 'sdk', code: 'editing-mode' }
+          )
+        );
+      }
+
+      setAccount((current) => ({ ...current, [action]: actionState('loading') }));
+      const run = async (): Promise<T> => {
+        try {
+          const result = await operation(setup.service);
+          if (setupRef.current === setup) {
+            setAccount((current) => ({ ...current, [action]: actionState('success') }));
+            if (changesIdentity) {
+              setStatus('ready');
+              setError(null);
+            }
+          }
+          return result;
+        } catch (err) {
+          const normalized = toError(err);
+          if (setupRef.current === setup) {
+            setAccount((current) => ({ ...current, [action]: actionState('error', normalized) }));
+          }
+          throw normalized;
+        }
+      };
+
+      if (!changesIdentity) return run();
+
+      pendingIdentityOpsRef.current += 1;
+      const next = identityQueueRef.current.then(run);
+      identityQueueRef.current = next.then(
+        () => undefined,
+        () => undefined
+      );
+      identityQueueRef.current.then(() => {
+        pendingIdentityOpsRef.current -= 1;
+      });
+      return next;
+    },
+    [setup, configError, isEditing]
+  );
+
+  const login = useCallback(
+    (credentials: ShopperCredentials, options?: LoginOptions) =>
+      runAccountAction('login', true, (service) => service.shopper.login(credentials, options)),
+    [runAccountAction]
+  );
+
+  const logout = useCallback(
+    () => runAccountAction('logout', true, (service) => service.shopper.logout()),
+    [runAccountAction]
+  );
+
+  const register = useCallback(
+    (registration: ShopperRegistration) =>
+      runAccountAction('register', true, (service) => service.shopper.register(registration)),
+    [runAccountAction]
+  );
+
+  const retrieveUsername = useCallback(
+    (input: RetrieveUsernameInput) =>
+      runAccountAction('retrieveUsername', false, (service) =>
+        service.shopper.retrieveUsername(input)
+      ),
+    [runAccountAction]
+  );
+
+  const requestPasswordReset = useCallback(
+    (input: PasswordResetRequestInput) =>
+      runAccountAction('requestPasswordReset', false, (service) =>
+        service.shopper.requestPasswordReset({ ...input, url: resolveResetUrl(input?.url) })
+      ),
+    [runAccountAction]
+  );
+
+  const resetPassword = useCallback(
+    (input: ResetPasswordInput) =>
+      runAccountAction('resetPassword', false, (service) => service.shopper.resetPassword(input)),
+    [runAccountAction]
+  );
+
   const userType = session?.userType ?? null;
 
   const value = useMemo<CommerceContextValue>(
@@ -712,6 +858,13 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
       removeCartLineItem,
       clearCart,
       acknowledgeCartReset,
+      account,
+      login,
+      logout,
+      register,
+      retrieveUsername,
+      requestPasswordReset,
+      resetPassword,
     }),
     [
       sessionVersion,
@@ -726,6 +879,13 @@ export const CommerceProvider = (props: CommerceProviderProps): React.ReactEleme
       removeCartLineItem,
       clearCart,
       acknowledgeCartReset,
+      account,
+      login,
+      logout,
+      register,
+      retrieveUsername,
+      requestPasswordReset,
+      resetPassword,
     ]
   );
 

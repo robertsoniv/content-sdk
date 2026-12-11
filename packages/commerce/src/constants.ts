@@ -11,6 +11,12 @@ export const COMMERCE_PROXY_PATH = '/oc/storefront';
 export const TOKEN_PATH = '/oauth/token';
 
 /**
+ * Anonymous shopper self-registration path, relative to the commerce proxy.
+ * @internal
+ */
+export const REGISTER_PATH = '/v1/me/register';
+
+/**
  * Header carrying the Sitecore context ID.
  * @internal
  */

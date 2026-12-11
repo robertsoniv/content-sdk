@@ -5,9 +5,15 @@
 ```ts
 
 import { AddLineItemResult } from '@sitecore-content-sdk/commerce';
+import { AnonymousCartMergeContext } from '@sitecore-content-sdk/commerce';
 import { BuyerProduct } from '@sitecore-content-sdk/commerce';
 import { CacheClient } from '@sitecore-content-sdk/core';
 import { CacheOptions } from '@sitecore-content-sdk/core';
+import { CartMergeCallback } from '@sitecore-content-sdk/commerce';
+import { CartMergeFailure } from '@sitecore-content-sdk/commerce';
+import { CartMergeResult } from '@sitecore-content-sdk/commerce';
+import { CartMergeStatus } from '@sitecore-content-sdk/commerce';
+import { CartMergeStrategy } from '@sitecore-content-sdk/commerce';
 import { ClientError } from '@sitecore-content-sdk/core';
 import { CommerceCookieOptions } from '@sitecore-content-sdk/commerce';
 import { CommerceError } from '@sitecore-content-sdk/commerce';
@@ -57,6 +63,7 @@ import { LayoutServiceContextData } from '@sitecore-content-sdk/content/layout';
 import { LayoutServiceData } from '@sitecore-content-sdk/content/layout';
 import { LayoutServicePageState } from '@sitecore-content-sdk/content/layout';
 import { LineItem } from '@sitecore-content-sdk/commerce';
+import { LineItemMergeSelection } from '@sitecore-content-sdk/commerce';
 import { LineItemSpec } from '@sitecore-content-sdk/commerce';
 import { LinkField } from '@sitecore-content-sdk/content/layout';
 import { LinkFieldValue } from '@sitecore-content-sdk/content/layout';
@@ -68,6 +75,8 @@ import { ListMeta } from '@sitecore-content-sdk/commerce';
 import { ListOptions } from '@sitecore-content-sdk/commerce';
 import { ListPage } from '@sitecore-content-sdk/commerce';
 import { ListProductsOptions } from '@sitecore-content-sdk/commerce';
+import { LoginOptions } from '@sitecore-content-sdk/commerce';
+import { LoginResult } from '@sitecore-content-sdk/commerce';
 import { mediaApi } from '@sitecore-content-sdk/content/media';
 import { MemoryCacheClient } from '@sitecore-content-sdk/core';
 import { MetadataFields } from '@sitecore-content-sdk/content/layout';
@@ -86,6 +95,7 @@ import { OrderCloudService } from '@sitecore-content-sdk/commerce';
 import { Page } from '@sitecore-content-sdk/content/client';
 import { PageMetadataFields } from '@sitecore-content-sdk/content/layout';
 import { PageMode } from '@sitecore-content-sdk/content/client';
+import { PasswordResetRequestInput } from '@sitecore-content-sdk/commerce';
 import { PriceBreak } from '@sitecore-content-sdk/commerce';
 import { PriceMarkupType } from '@sitecore-content-sdk/commerce';
 import { PriceSchedule } from '@sitecore-content-sdk/commerce';
@@ -96,15 +106,22 @@ import { QuerySuggestionItem } from '@sitecore-content-sdk/search';
 import { default as React_2 } from 'react';
 import { ReactNode } from 'react';
 import { RefAttributes } from 'react';
+import { RegisterResult } from '@sitecore-content-sdk/commerce';
+import { RegistrationCartStatus } from '@sitecore-content-sdk/commerce';
 import { resetEditorChromes } from '@sitecore-content-sdk/content/editing';
+import { ResetPasswordInput } from '@sitecore-content-sdk/commerce';
 import { resolveVariant } from '@sitecore-content-sdk/commerce';
+import { RetrieveUsernameInput } from '@sitecore-content-sdk/commerce';
 import { RetryStrategy } from '@sitecore-content-sdk/content/client';
 import { RichTextField } from '@sitecore-content-sdk/content/layout';
 import { RouteData } from '@sitecore-content-sdk/content/layout';
 import { SearchDocument } from '@sitecore-content-sdk/search';
 import { SearchParameters } from '@sitecore-content-sdk/search';
+import { SessionChangeCause } from '@sitecore-content-sdk/commerce';
 import { SessionChangeEvent } from '@sitecore-content-sdk/commerce';
 import { SessionChangeReason } from '@sitecore-content-sdk/commerce';
+import { ShopperCredentials } from '@sitecore-content-sdk/commerce';
+import { ShopperRegistration } from '@sitecore-content-sdk/commerce';
 import { ShopperSession } from '@sitecore-content-sdk/commerce';
 import { ShopperUserType } from '@sitecore-content-sdk/commerce';
 import { SitecoreConfig } from '@sitecore-content-sdk/content/config';
@@ -124,6 +141,8 @@ import { Variant } from '@sitecore-content-sdk/commerce';
 import { VariantSpec } from '@sitecore-content-sdk/commerce';
 
 export { AddLineItemResult }
+
+export { AnonymousCartMergeContext }
 
 // @public
 export const AppPlaceholder: (props: AppPlaceholderProps) => React_2.JSX.Element;
@@ -189,6 +208,16 @@ export interface CartData<TOrderXp = Record<string, unknown>, TLineItemXp = Reco
     // (undocumented)
     order: Order<TOrderXp>;
 }
+
+export { CartMergeCallback }
+
+export { CartMergeFailure }
+
+export { CartMergeResult }
+
+export { CartMergeStatus }
+
+export { CartMergeStrategy }
 
 // @public
 export interface CartReset {
@@ -497,6 +526,8 @@ export { LayoutServicePageState }
 
 export { LineItem }
 
+export { LineItemMergeSelection }
+
 export { LineItemSpec }
 
 // @public
@@ -528,6 +559,10 @@ export { ListOptions }
 export { ListPage }
 
 export { ListProductsOptions }
+
+export { LoginOptions }
+
+export { LoginResult }
 
 export { mediaApi }
 
@@ -569,6 +604,8 @@ export { Page }
 export { PageMetadataFields }
 
 export { PageMode }
+
+export { PasswordResetRequestInput }
 
 // @public
 export const Placeholder: (props: PlaceholderProps) => React_2.JSX.Element;
@@ -670,12 +707,20 @@ export type ReactModule = {
     default?: ComponentType;
 };
 
+export { RegisterResult }
+
+export { RegistrationCartStatus }
+
 // @public
 export const renderEmptyPlaceholder: (node: React_2.ReactNode | React_2.ReactElement[]) => React_2.JSX.Element;
 
 export { resetEditorChromes }
 
+export { ResetPasswordInput }
+
 export { resolveVariant }
+
+export { RetrieveUsernameInput }
 
 export { RetryStrategy }
 
@@ -698,9 +743,31 @@ export { RouteData }
 // @public
 export type SearchStatus = 'idle' | 'loading' | 'success' | 'error';
 
+export { SessionChangeCause }
+
 export { SessionChangeEvent }
 
 export { SessionChangeReason }
+
+// @public
+export type ShopperAccountAction = 'login' | 'logout' | 'register' | 'retrieveUsername' | 'requestPasswordReset' | 'resetPassword';
+
+// @public
+export type ShopperAccountActionsState = Record<ShopperAccountAction, ShopperAccountActionState>;
+
+// @public
+export interface ShopperAccountActionState {
+    // (undocumented)
+    error: CommerceError | null;
+    // (undocumented)
+    isLoading: boolean;
+    // (undocumented)
+    status: 'idle' | 'loading' | 'success' | 'error';
+}
+
+export { ShopperCredentials }
+
+export { ShopperRegistration }
 
 export { ShopperSession }
 
@@ -1025,6 +1092,7 @@ export interface UseShopperOptions {
 
 // @public
 export interface UseShopperState {
+    actions: ShopperAccountActionsState;
     // (undocumented)
     error: CommerceError | null;
     // (undocumented)
@@ -1037,7 +1105,13 @@ export interface UseShopperState {
     isRegistered: boolean;
     // (undocumented)
     isSuccess: boolean;
+    login(credentials: ShopperCredentials, options?: LoginOptions): Promise<LoginResult>;
+    logout(): Promise<void>;
     refetch(): Promise<void>;
+    register(registration: ShopperRegistration): Promise<RegisterResult>;
+    requestPasswordReset(input: PasswordResetRequestInput): Promise<void>;
+    resetPassword(input: ResetPasswordInput): Promise<void>;
+    retrieveUsername(input: RetrieveUsernameInput): Promise<void>;
     // (undocumented)
     status: 'idle' | 'loading' | 'success' | 'error';
     user: MeUser | null;
@@ -1076,6 +1150,7 @@ export { validateSelections }
 export { Variant }
 
 export { VariantSpec }
+
 // @public
 export type VariantsModule = {
     [exportName: string]: unknown;

@@ -4,6 +4,7 @@ export {
   ShopperSessionManagerConfig,
   SessionChangeEvent,
   SessionChangeReason,
+  SessionChangeCause,
 } from './session/shopper-session-manager';
 export { CommerceTokenClient, TokenClientResult } from './token/token-client';
 export { EdgeTokenClient, EdgeTokenClientConfig } from './token/edge-token-client';
@@ -11,6 +12,7 @@ export {
   RouteHandlerTokenClient,
   RouteHandlerTokenClientConfig,
   CommerceTokenEndpointResponse,
+  CommerceTokenEndpointRequest,
 } from './token/route-handler-token-client';
 export { createStaticTokenClient } from './token/static-token-client';
 export {
@@ -38,6 +40,8 @@ export {
   TokenKey,
   MeUser,
   CommerceRequestOptions,
+  ShopperCredentials,
+  ShopperRegistration,
 } from './models';
 export { DEFAULT_TOKEN_KEY } from './constants';
 export { debug } from './debug';
@@ -86,3 +90,22 @@ export { estimateUnitPrice, UnitPriceEstimate } from './products/pricing';
 export { QuantityIssueCode, validateQuantity } from './products/quantity';
 export { AddLineItemOptions, AddLineItemResult, CartApi } from './cart/cart-api';
 export { OrdersApi } from './orders/orders-api';
+export {
+  ShopperAccountApi,
+  LoginOptions,
+  LoginResult,
+  RegisterResult,
+  RegistrationCartStatus,
+  RetrieveUsernameInput,
+  PasswordResetRequestInput,
+  ResetPasswordInput,
+} from './account/account-api';
+export {
+  CartMergeStrategy,
+  CartMergeCallback,
+  CartMergeResult,
+  CartMergeStatus,
+  CartMergeFailure,
+  AnonymousCartMergeContext,
+  LineItemMergeSelection,
+} from './account/cart-merge';

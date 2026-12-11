@@ -70,3 +70,33 @@ export interface MeUser {
  * @public
  */
 export type CommerceRequestOptions = Omit<RequestInit, 'method' | 'body' | 'mode'>;
+
+/**
+ * Registered shopper credentials. Passwords are sent upstream only and never stored by the SDK.
+ * @public
+ */
+export interface ShopperCredentials {
+  username: string;
+  password: string;
+}
+
+/**
+ * Details for anonymous shopper self-registration (`PUT /v1/me/register`).
+ * The password is sent upstream only and never stored by the SDK.
+ * @public
+ */
+export interface ShopperRegistration<TXp = Record<string, unknown>> {
+  /**
+   * Must be unique across all OrderCloud organizations.
+   */
+  username: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  /**
+   * Custom user fields.
+   */
+  xp?: TXp;
+}

@@ -1,4 +1,5 @@
 import { CONTEXT_ID_HEADER } from './constants';
+import { createShopperAccountApi, ShopperAccountApi } from './account/account-api';
 import { CartApi, createCartApi } from './cart/cart-api';
 import { createOrdersApi, OrdersApi } from './orders/orders-api';
 import { CommerceError } from './errors';
@@ -95,6 +96,12 @@ export class OrderCloudService {
   readonly orders: OrdersApi;
 
   /**
+   * Registered shopper account operations: login, logout, registration, username recovery and
+   * password reset.
+   */
+  readonly shopper: ShopperAccountApi;
+
+  /**
    * @param {OrderCloudServiceConfig} config service configuration
    */
   constructor(private config: OrderCloudServiceConfig) {
@@ -126,6 +133,13 @@ export class OrderCloudService {
     this.products = createProductsApi((path, init) => this.request(path, init));
     this.cart = createCartApi((path, init) => this.request(path, init), this.sessionManager);
     this.orders = createOrdersApi((path, init) => this.request(path, init));
+    this.shopper = createShopperAccountApi({
+      request: (path, init) => this.request(path, init),
+      requestWithToken: (path, init, accessToken) => this.send(path, init, accessToken),
+      sessionManager: this.sessionManager,
+      cart: this.cart,
+      me: this.me,
+    });
   }
 
   /**

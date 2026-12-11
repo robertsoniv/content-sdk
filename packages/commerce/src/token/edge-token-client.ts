@@ -1,9 +1,35 @@
-import { CONTEXT_ID_HEADER, DEFAULT_SCOPE, TOKEN_PATH } from '../constants';
+import { CONTEXT_ID_HEADER, DEFAULT_SCOPE, REGISTER_PATH, TOKEN_PATH } from '../constants';
+import { debug } from '../debug';
 import { CommerceError } from '../errors';
 import { buildProxyUrl, commerceFetch } from '../http';
-import { CommerceRequestOptions, OrderCloudTokenResponse, ShopperUserType } from '../models';
+import {
+  CommerceRequestOptions,
+  OrderCloudTokenResponse,
+  ShopperCredentials,
+  ShopperRegistration,
+  ShopperUserType,
+} from '../models';
 import { toShopperSession } from './session-utils';
 import { CommerceTokenClient, TokenClientResult } from './token-client';
+
+/**
+ * Maps SDK registration details to the OrderCloud `MeUser` registration body.
+ * @param {ShopperRegistration} registration registration details
+ * @returns {Record<string, unknown>} request body
+ * @internal
+ */
+export function toRegistrationBody(registration: ShopperRegistration): Record<string, unknown> {
+  return {
+    Username: registration.username,
+    Password: registration.password,
+    FirstName: registration.firstName,
+    LastName: registration.lastName,
+    Email: registration.email,
+    Active: true,
+    ...(registration.phone ? { Phone: registration.phone } : {}),
+    ...(registration.xp ? { xp: registration.xp } : {}),
+  };
+}
 
 /**
  * Configuration for {@link EdgeTokenClient}.
@@ -105,6 +131,67 @@ export class EdgeTokenClient implements CommerceTokenClient {
       'registered',
       options
     );
+  }
+
+  /**
+   * Signs a shopper in (`password` grant). Does not transfer or merge carts.
+   * @param {ShopperCredentials} credentials shopper credentials
+   * @param {CommerceRequestOptions} [options] request options
+   * @returns {Promise<TokenClientResult>} registered session
+   */
+  login(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<TokenClientResult> {
+    return this.getPasswordToken(credentials.username, credentials.password, options);
+  }
+
+  /**
+   * Registers an anonymous shopper (`PUT /v1/me/register?anonUserToken=...`), then signs the new
+   * user in with the `password` grant so the session has a refresh token. OrderCloud reassigns the
+   * anonymous shopper's unsubmitted cart to the new user.
+   * @param {ShopperRegistration} registration registration details
+   * @param {string | undefined} anonymousAccessToken current anonymous access token
+   * @param {CommerceRequestOptions} [options] request options
+   * @returns {Promise<TokenClientResult>} registered session
+   */
+  async register(
+    registration: ShopperRegistration,
+    anonymousAccessToken: string | undefined,
+    options: CommerceRequestOptions = {}
+  ): Promise<TokenClientResult> {
+    if (!anonymousAccessToken) {
+      throw new CommerceError('Registration requires an active anonymous session.', {
+        source: 'sdk',
+        code: 'anonymous-session-required',
+      });
+    }
+
+    const headers = new Headers(options.headers);
+    headers.set('Authorization', `Bearer ${anonymousAccessToken}`);
+    headers.set('Content-Type', 'application/json');
+    headers.set('Accept', 'application/json');
+    headers.set(CONTEXT_ID_HEADER, this.config.contextId);
+
+    const registered = await commerceFetch<OrderCloudTokenResponse | null>(
+      buildProxyUrl(
+        this.config.edgeUrl,
+        `${REGISTER_PATH}?anonUserToken=${encodeURIComponent(anonymousAccessToken)}`
+      ),
+      {
+        ...options,
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(toRegistrationBody(registration)),
+      },
+      { timeout: this.config.timeout, fetch: this.config.fetch }
+    );
+
+    try {
+      return await this.login(registration, options);
+    } catch (error) {
+      // the account exists; fall back to the token returned by registration (no refresh token)
+      if (options.signal?.aborted || !registered?.access_token) throw error;
+      debug('password grant after registration failed; using the registration token');
+      return { session: toShopperSession(registered, 'registered'), persisted: false };
+    }
   }
 
   private async requestToken(

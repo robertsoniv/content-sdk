@@ -1,7 +1,12 @@
 import { DEFAULT_TOKEN_ENDPOINT } from '../constants';
 import { CommerceError } from '../errors';
 import { commerceFetch } from '../http';
-import { CommerceRequestOptions, ShopperSession } from '../models';
+import {
+  CommerceRequestOptions,
+  ShopperCredentials,
+  ShopperRegistration,
+  ShopperSession,
+} from '../models';
 import { CommerceTokenClient, TokenClientResult } from './token-client';
 
 /**
@@ -33,6 +38,18 @@ export interface CommerceTokenEndpointResponse {
   expiresAt: number;
   userType: ShopperSession['userType'];
 }
+
+/**
+ * Request body accepted by the commerce token endpoint (`POST`).
+ * - `{ forceRefresh?: boolean }`: return, refresh or mint a session
+ * - `{ action: 'login', username, password }`: sign a shopper in
+ * - `{ action: 'register', registration }`: register the current anonymous shopper
+ * @public
+ */
+export type CommerceTokenEndpointRequest =
+  | { action?: undefined; forceRefresh?: boolean }
+  | { action: 'login'; username: string; password: string }
+  | { action: 'register'; registration: ShopperRegistration };
 
 /**
  * Obtains shopper tokens from a same-origin application endpoint (for example the Next.js
@@ -75,6 +92,37 @@ export class RouteHandlerTokenClient implements CommerceTokenClient {
   }
 
   /**
+   * Asks the endpoint to sign the shopper in. The endpoint performs the `password` grant
+   * server-side and keeps the refresh token in an httpOnly cookie.
+   * @param {ShopperCredentials} credentials shopper credentials
+   * @param {CommerceRequestOptions} [options] request options
+   * @returns {Promise<TokenClientResult>} registered session (already persisted by the endpoint)
+   */
+  login(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<TokenClientResult> {
+    return this.post(
+      { action: 'login', username: credentials.username, password: credentials.password },
+      options,
+      true
+    );
+  }
+
+  /**
+   * Asks the endpoint to register the current anonymous shopper. The endpoint reads the anonymous
+   * session from its own cookies, so no token is sent from the browser.
+   * @param {ShopperRegistration} registration registration details
+   * @param {string | undefined} _anonymousAccessToken ignored; the endpoint reads it from cookies
+   * @param {CommerceRequestOptions} [options] request options
+   * @returns {Promise<TokenClientResult>} registered session (already persisted by the endpoint)
+   */
+  register(
+    registration: ShopperRegistration,
+    _anonymousAccessToken: string | undefined,
+    options?: CommerceRequestOptions
+  ): Promise<TokenClientResult> {
+    return this.post({ action: 'register', registration }, options, true);
+  }
+
+  /**
    * Asks the endpoint to clear the session cookies.
    * @param {CommerceRequestOptions} [options] request options
    */
@@ -87,8 +135,9 @@ export class RouteHandlerTokenClient implements CommerceTokenClient {
   }
 
   private async post(
-    body: { forceRefresh?: boolean },
-    options: CommerceRequestOptions = {}
+    body: CommerceTokenEndpointRequest,
+    options: CommerceRequestOptions = {},
+    accountAction = false
   ): Promise<TokenClientResult> {
     const headers = new Headers(options.headers);
     headers.set('Content-Type', 'application/json');
@@ -109,11 +158,17 @@ export class RouteHandlerTokenClient implements CommerceTokenClient {
       );
     } catch (error) {
       if (error instanceof CommerceError && error.status !== undefined) {
-        // the endpoint is SDK-owned, so its errors are not OrderCloud/proxy errors
-        throw new CommerceError(`Commerce token endpoint error (${error.status}).`, {
-          source: 'sdk',
-          status: error.status,
-        });
+        // the endpoint is SDK-owned, so its errors are not OrderCloud/proxy errors; account actions
+        // keep the sanitized error code and validation errors returned by the endpoint
+        const keepDetails = accountAction && (!!error.code || !!error.errors?.length);
+        throw new CommerceError(
+          keepDetails ? error.message : `Commerce token endpoint error (${error.status}).`,
+          {
+            source: 'sdk',
+            status: error.status,
+            ...(keepDetails ? { code: error.code, errors: error.errors } : {}),
+          }
+        );
       }
       throw error;
     }

@@ -340,4 +340,110 @@ describe('ShopperSessionManager', () => {
       expect(events[1]).to.deep.equal({ reason: 'cleared', session: null });
     });
   });
+
+  describe('account operations', () => {
+    it('should replace the session on login and tag the event', async () => {
+      const { manager, tokenClient, tokenStore, events } = setup();
+      tokenClient.login = sinon.stub().resolves(result(registered('logged-in')));
+      await manager.ensureSession();
+
+      const session = await manager.login({ username: 'u', password: 'p' });
+
+      expect(session.accessToken).to.equal('logged-in');
+      expect((await tokenStore.get('default'))?.accessToken).to.equal('logged-in');
+      expect(events.at(-1)).to.deep.include({
+        reason: 'replaced',
+        previousUserType: 'anonymous',
+        cause: 'login',
+      });
+    });
+
+    it('should not persist a server-persisted login result', async () => {
+      const { manager, tokenClient, tokenStore } = setup();
+      tokenClient.login = sinon.stub().resolves(result(registered('server'), true));
+
+      await manager.login({ username: 'u', password: 'p' });
+
+      expect(await tokenStore.get('default')).to.equal(null);
+      expect(manager.peek()?.accessToken).to.equal('server');
+    });
+
+    it("should drop the previous identity's refresh token when the new session has none", async () => {
+      const { manager, tokenClient, tokenStore } = setup();
+      tokenStore.set('default', registered('user-a', 'rt-a'));
+      tokenClient.login = sinon.stub().resolves(result({ ...registered('user-b'), refreshToken: undefined }));
+
+      await manager.login({ username: 'b', password: 'p' });
+
+      const stored = await tokenStore.get('default');
+      expect(stored?.accessToken).to.equal('user-b');
+      expect(stored?.refreshToken).to.equal(undefined);
+    });
+
+    it('should leave the session untouched and not fail concurrent requests on a rejected login', async () => {
+      const { manager, tokenClient, events } = setup();
+      const before = await manager.ensureSession();
+      let reject: (error: Error) => void = () => undefined;
+      tokenClient.login = sinon.stub().returns(
+        new Promise((_resolve, rej) => {
+          reject = rej;
+        })
+      );
+
+      const login = manager.login({ username: 'u', password: 'bad' }).catch((e) => e);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const concurrent = manager.ensureSession();
+      reject(new CommerceError('bad', { source: 'ordercloud', status: 400 }));
+
+      expect(await login).to.be.instanceOf(CommerceError);
+      expect(await concurrent).to.deep.equal(before);
+      expect(events).to.have.length(1);
+    });
+
+    it('should pass the usable anonymous token to register', async () => {
+      const { manager, tokenClient, events } = setup();
+      tokenClient.register = sinon.stub().resolves(result(registered('new-user')));
+      const anonymous = await manager.ensureSession();
+
+      await manager.register({
+        username: 'u',
+        password: 'p',
+        firstName: 'f',
+        lastName: 'l',
+        email: 'e@x.test',
+      });
+
+      expect((tokenClient.register as sinon.SinonStub).firstCall.args[1]).to.equal(anonymous.accessToken);
+      expect(events.at(-1)).to.deep.include({ cause: 'register', previousUserType: 'anonymous' });
+    });
+
+    it('should not pass a registered token to register', async () => {
+      const { manager, tokenClient, tokenStore } = setup();
+      tokenClient.register = sinon.stub().resolves(result(registered('new-user')));
+      tokenStore.set('default', registered('existing'));
+
+      await manager.register({
+        username: 'u',
+        password: 'p',
+        firstName: 'f',
+        lastName: 'l',
+        email: 'e@x.test',
+      });
+
+      expect((tokenClient.register as sinon.SinonStub).firstCall.args[1]).to.equal(undefined);
+    });
+
+    it('should reject account operations the token client does not support', async () => {
+      const { manager } = setup();
+      const error = await manager.login({ username: 'u', password: 'p' }).catch((e) => e);
+      expect(error).to.include({ code: 'unsupported-operation' });
+    });
+
+    it('should tag a logout reset', async () => {
+      const { manager, events } = setup();
+      await manager.ensureSession();
+      await manager.reset(undefined, 'logout');
+      expect(events.at(-1)).to.deep.include({ reason: 'replaced', cause: 'logout' });
+    });
+  });
 });

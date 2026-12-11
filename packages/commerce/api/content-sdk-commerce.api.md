@@ -45,6 +45,12 @@ export interface Address<TXp = Record<string, unknown>> {
 }
 
 // @public
+export interface AnonymousCartMergeContext {
+    anonymous: ReadonlyArray<Readonly<LineItem>>;
+    registered: ReadonlyArray<Readonly<LineItem>>;
+}
+
+// @public
 export interface BrowserCookieTokenStoreOptions {
     cookies?: CommerceCookieOptions;
     refreshTokenStorage?: 'none' | 'memory' | 'cookie';
@@ -112,6 +118,41 @@ export interface CartApi {
 }
 
 // @public
+export type CartMergeCallback = (context: AnonymousCartMergeContext) => ReadonlyArray<LineItemMergeSelection | Readonly<LineItem>> | Promise<ReadonlyArray<LineItemMergeSelection | Readonly<LineItem>>>;
+
+// @public
+export interface CartMergeFailure {
+    // (undocumented)
+    error: CommerceError;
+    // (undocumented)
+    lineItemId?: string;
+    // (undocumented)
+    operation: 'add' | 'update' | 'remove';
+    // (undocumented)
+    productId: string;
+}
+
+// @public
+export interface CartMergeResult {
+    added: number;
+    error: CommerceError | null;
+    // (undocumented)
+    failures: CartMergeFailure[];
+    removed: number;
+    // (undocumented)
+    status: CartMergeStatus;
+    // (undocumented)
+    strategy: CartMergeStrategy | 'callback';
+    updated: number;
+}
+
+// @public
+export type CartMergeStatus = 'skipped' | 'success' | 'partial' | 'failed';
+
+// @public
+export type CartMergeStrategy = 'none' | 'merge' | 'preserve-registered' | 'preserve-anonymous';
+
+// @public
 export interface CommerceCookieOptions {
     domain?: string;
     path?: string;
@@ -151,9 +192,24 @@ export type CommerceRequestOptions = Omit<RequestInit, 'method' | 'body' | 'mode
 export interface CommerceTokenClient {
     clear?(options?: CommerceRequestOptions): Promise<void>;
     getAnonymousToken(options?: CommerceRequestOptions): Promise<TokenClientResult>;
+    login?(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<TokenClientResult>;
     refresh(refreshToken: string | undefined, options?: CommerceRequestOptions): Promise<TokenClientResult>;
+    register?(registration: ShopperRegistration, anonymousAccessToken: string | undefined, options?: CommerceRequestOptions): Promise<TokenClientResult>;
     readonly serverManagedRefresh?: boolean;
 }
+
+// @public
+export type CommerceTokenEndpointRequest = {
+    action?: undefined;
+    forceRefresh?: boolean;
+} | {
+    action: 'login';
+    username: string;
+    password: string;
+} | {
+    action: 'register';
+    registration: ShopperRegistration;
+};
 
 // @public
 export interface CommerceTokenEndpointResponse {
@@ -198,7 +254,9 @@ export class EdgeTokenClient implements CommerceTokenClient {
     constructor(config: EdgeTokenClientConfig);
     getAnonymousToken(options?: CommerceRequestOptions): Promise<TokenClientResult>;
     getPasswordToken(username: string, password: string, options?: CommerceRequestOptions): Promise<TokenClientResult>;
+    login(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<TokenClientResult>;
     refresh(refreshToken: string | undefined, options?: CommerceRequestOptions): Promise<TokenClientResult>;
+    register(registration: ShopperRegistration, anonymousAccessToken: string | undefined, options?: CommerceRequestOptions): Promise<TokenClientResult>;
 }
 
 // @public
@@ -277,6 +335,17 @@ export interface LineItem<TXp = Record<string, unknown>, TProductXp = Record<str
     VariantID?: string | null;
     // (undocumented)
     xp?: TXp;
+}
+
+// @public
+export interface LineItemMergeSelection {
+    // (undocumented)
+    productId: string;
+    quantity: number;
+    // (undocumented)
+    specs?: LineItemSpec[];
+    variantId?: string;
+    xp?: Record<string, unknown>;
 }
 
 // @public
@@ -390,6 +459,21 @@ export interface ListProductsOptions extends ListOptions {
 }
 
 // @public
+export interface LoginOptions extends CommerceRequestOptions {
+    mergeAnonymousCart?: CartMergeStrategy | CartMergeCallback;
+}
+
+// @public
+export interface LoginResult {
+    // (undocumented)
+    authenticated: true;
+    // (undocumented)
+    cartMerge: CartMergeResult;
+    // (undocumented)
+    userType: 'registered';
+}
+
+// @public
 export interface MeUser {
     // (undocumented)
     [key: string]: unknown;
@@ -482,6 +566,7 @@ export class OrderCloudService {
     readonly products: ProductsApi;
     request<T>(path: OrderCloudApiPath, init?: RequestInit): Promise<T>;
     readonly sessionManager: ShopperSessionManager;
+    readonly shopper: ShopperAccountApi;
 }
 
 // @public
@@ -503,6 +588,13 @@ export interface OrdersApi {
 
 // @public
 export type OrderStatus = 'Unsubmitted' | 'AwaitingApproval' | 'Declined' | 'Open' | 'Completed' | 'Canceled';
+
+// @public
+export interface PasswordResetRequestInput {
+    email?: string;
+    url: string;
+    username?: string;
+}
 
 // @public
 export interface PriceBreak {
@@ -561,14 +653,48 @@ export interface ProductsApi {
 export type QuantityIssueCode = 'quantity-invalid' | 'quantity-below-min' | 'quantity-above-max' | 'quantity-not-allowed' | 'quantity-not-multiple';
 
 // @public
+export interface RegisterResult {
+    // (undocumented)
+    cart: {
+        status: RegistrationCartStatus;
+        anonymousOrderId: string | null;
+        orderId: string | null;
+        lineItemCount: number | null;
+        error: CommerceError | null;
+    };
+    user: MeUser | null;
+}
+
+// @public
+export type RegistrationCartStatus = 'no-anonymous-cart' | 'reassigned' | 'not-reassigned' | 'unknown';
+
+// @public
+export type ResetPasswordInput = {
+    verificationCode: string;
+    username: string;
+    newPassword: string;
+} | {
+    resetToken: string;
+    newPassword: string;
+};
+
+// @public
 export function resolveVariant(specs: Spec[], selections: SpecSelections, variants: Variant[]): Variant | undefined;
+
+// @public
+export interface RetrieveUsernameInput {
+    // (undocumented)
+    email: string;
+}
 
 // @public
 export class RouteHandlerTokenClient implements CommerceTokenClient {
     constructor(config?: RouteHandlerTokenClientConfig);
     clear(options?: CommerceRequestOptions): Promise<void>;
     getAnonymousToken(options?: CommerceRequestOptions): Promise<TokenClientResult>;
+    login(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<TokenClientResult>;
     refresh(_refreshToken: string | undefined, options?: CommerceRequestOptions): Promise<TokenClientResult>;
+    register(registration: ShopperRegistration, _anonymousAccessToken: string | undefined, options?: CommerceRequestOptions): Promise<TokenClientResult>;
     readonly serverManagedRefresh = true;
 }
 
@@ -580,7 +706,11 @@ export interface RouteHandlerTokenClientConfig {
 }
 
 // @public
+export type SessionChangeCause = 'login' | 'register' | 'logout';
+
+// @public
 export interface SessionChangeEvent {
+    cause?: SessionChangeCause;
     previousUserType?: ShopperUserType;
     reason: SessionChangeReason;
     session: ShopperSession | null;
@@ -593,6 +723,40 @@ export type SessionChangeReason = 'acquired' | 'refreshed' | 'replaced' | 'clear
 export interface SessionUsableOptions {
     bufferMs?: number;
     now?: number;
+}
+
+// @public
+export interface ShopperAccountApi {
+    login(credentials: ShopperCredentials, options?: LoginOptions): Promise<LoginResult>;
+    logout(options?: CommerceRequestOptions): Promise<void>;
+    register(registration: ShopperRegistration, options?: CommerceRequestOptions): Promise<RegisterResult>;
+    requestPasswordReset(input: PasswordResetRequestInput, options?: CommerceRequestOptions): Promise<void>;
+    resetPassword(input: ResetPasswordInput, options?: CommerceRequestOptions): Promise<void>;
+    retrieveUsername(input: RetrieveUsernameInput, options?: CommerceRequestOptions): Promise<void>;
+}
+
+// @public
+export interface ShopperCredentials {
+    // (undocumented)
+    password: string;
+    // (undocumented)
+    username: string;
+}
+
+// @public
+export interface ShopperRegistration<TXp = Record<string, unknown>> {
+    // (undocumented)
+    email: string;
+    // (undocumented)
+    firstName: string;
+    // (undocumented)
+    lastName: string;
+    // (undocumented)
+    password: string;
+    // (undocumented)
+    phone?: string;
+    username: string;
+    xp?: TXp;
 }
 
 // @public
@@ -609,8 +773,10 @@ export class ShopperSessionManager {
     clear(options?: CommerceRequestOptions): Promise<void>;
     ensureSession(options?: CommerceRequestOptions): Promise<ShopperSession>;
     invalidate(rejectedAccessToken?: string, options?: CommerceRequestOptions): Promise<ShopperSession>;
+    login(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<ShopperSession>;
     peek(): ShopperSession | null;
-    reset(options?: CommerceRequestOptions): Promise<ShopperSession>;
+    register(registration: ShopperRegistration, options?: CommerceRequestOptions): Promise<ShopperSession>;
+    reset(options?: CommerceRequestOptions, cause?: SessionChangeCause): Promise<ShopperSession>;
     subscribe(listener: (event: SessionChangeEvent) => void): () => void;
 }
 

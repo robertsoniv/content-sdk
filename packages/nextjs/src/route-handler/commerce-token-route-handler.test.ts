@@ -228,6 +228,198 @@ describe('createCommerceTokenRouteHandler', () => {
     });
   });
 
+  describe('POST account actions', () => {
+    let login: sinon.SinonStub;
+    let register: sinon.SinonStub;
+    const registration = {
+      username: 'jane',
+      password: 'S3cret!pass',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      email: 'jane@example.com',
+      xp: { source: 'web' },
+    };
+    const anonCookie = () =>
+      encodeSessionCookie({ accessToken: 'anon-cookie', expiresAt: future(), userType: 'anonymous' });
+
+    beforeEach(() => {
+      login = sandbox.stub(EdgeTokenClient.prototype, 'login').callsFake(async () => ({
+        session: {
+          accessToken: 'logged-in',
+          expiresAt: future(),
+          userType: 'registered',
+          refreshToken: 'login-rt',
+        },
+        persisted: false,
+      }));
+      register = sandbox.stub(EdgeTokenClient.prototype, 'register').callsFake(async () => ({
+        session: {
+          accessToken: 'registered',
+          expiresAt: future(),
+          userType: 'registered',
+          refreshToken: 'register-rt',
+        },
+        persisted: false,
+      }));
+    });
+
+    it('should log in and keep the refresh token in an httpOnly cookie only', async () => {
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'login', username: 'jane', password: 'pw' }),
+          cookies: { sc_oc_s: anonCookie() },
+        })
+      );
+
+      expect(response.status).to.equal(200);
+      expect(login.firstCall.args[0]).to.deep.equal({ username: 'jane', password: 'pw' });
+      const body = await response.json();
+      expect(body).to.deep.include({ accessToken: 'logged-in', userType: 'registered' });
+      expect(JSON.stringify(body)).not.to.include('login-rt');
+      expect(JSON.stringify(body)).not.to.include('pw');
+      expect(findCookie(response, 'sc_oc_rt')).to.include({ value: 'login-rt', httpOnly: true });
+      expect(anonymous.called).to.be.false;
+    });
+
+    it('should drop a stale refresh cookie when the new session has no refresh token', async () => {
+      login.callsFake(async () => ({
+        session: { accessToken: 'logged-in', expiresAt: future(), userType: 'registered' },
+        persisted: false,
+      }));
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'login', username: 'b', password: 'pw' }),
+          cookies: { sc_oc_rt: 'previous-user-rt' },
+        })
+      );
+      expect(response.status).to.equal(200);
+      expect(findCookie(response, 'sc_oc_rt')?.maxAge).to.equal(0);
+    });
+
+    it('should return 401 for rejected credentials without touching cookies', async () => {
+      login.rejects(
+        new CommerceError('Invalid credentials for jane', {
+          source: 'ordercloud',
+          status: 400,
+          code: 'invalid_grant',
+        })
+      );
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'login', username: 'jane', password: 'bad' }),
+          cookies: { sc_oc_s: anonCookie() },
+        })
+      );
+
+      expect(response.status).to.equal(401);
+      expect(await response.json()).to.deep.equal({
+        error: 'invalid_grant',
+        error_description: 'Invalid username or password.',
+      });
+      expect(setCookies(response)).to.deep.equal([]);
+    });
+
+    it('should return 502 for upstream login outages', async () => {
+      login.rejects(new CommerceError('down', { source: 'network' }));
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'login', username: 'jane', password: 'pw' }),
+        })
+      );
+      expect(response.status).to.equal(502);
+    });
+
+    it('should reject invalid account bodies', async () => {
+      for (const body of [
+        { action: 'login', username: 'jane' },
+        { action: 'login', username: '', password: 'pw' },
+        { action: 'login', username: 'jane', password: 5 },
+        { action: 'register' },
+        { action: 'register', registration: { ...registration, email: '' } },
+        { action: 'register', registration: { ...registration, xp: [] } },
+        { action: 'delete-everything' },
+      ]) {
+        const response = await handler().POST(createRequest('POST', { body: JSON.stringify(body) }));
+        expect(response.status, JSON.stringify(body)).to.equal(400);
+      }
+      expect(login.called || register.called || anonymous.called).to.be.false;
+    });
+
+    it('should register the anonymous shopper from the request cookies', async () => {
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'register', registration }),
+          cookies: { sc_oc_s: anonCookie() },
+        })
+      );
+
+      expect(response.status).to.equal(200);
+      const [details, anonymousToken] = register.firstCall.args;
+      expect(details).to.deep.equal(registration);
+      expect(anonymousToken).to.equal('anon-cookie');
+      expect(await response.json()).to.deep.include({ accessToken: 'registered', userType: 'registered' });
+      expect(findCookie(response, 'sc_oc_rt')).to.include({ value: 'register-rt', httpOnly: true });
+    });
+
+    it('should mint an anonymous session first when none exists', async () => {
+      await handler().POST(
+        createRequest('POST', { body: JSON.stringify({ action: 'register', registration }) })
+      );
+      expect(anonymous.calledOnce).to.be.true;
+      expect(register.firstCall.args[1]).to.equal('anon-1');
+    });
+
+    it('should return 409 for an already registered shopper', async () => {
+      const existing = { accessToken: 'reg', expiresAt: future(), userType: 'registered' as const };
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'register', registration }),
+          cookies: { sc_oc_s: encodeSessionCookie(existing), sc_oc_rt: 'rt' },
+        })
+      );
+      expect(response.status).to.equal(409);
+      expect((await response.json()).error).to.equal('already_registered');
+      expect(register.called).to.be.false;
+    });
+
+    it('should pass OrderCloud validation errors through without Data', async () => {
+      register.rejects(
+        new CommerceError('taken', {
+          source: 'ordercloud',
+          status: 400,
+          code: 'User.UsernameMustBeUnique',
+          errors: [
+            { ErrorCode: 'User.UsernameMustBeUnique', Message: 'Username taken', Data: { internal: 1 } },
+          ],
+        })
+      );
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'register', registration }),
+          cookies: { sc_oc_s: anonCookie() },
+        })
+      );
+
+      expect(response.status).to.equal(400);
+      expect(await response.json()).to.deep.equal({
+        Errors: [{ ErrorCode: 'User.UsernameMustBeUnique', Message: 'Username taken' }],
+      });
+      expect(setCookies(response)).to.deep.equal([]);
+    });
+
+    it('should reject cross-site account requests', async () => {
+      const response = await handler().POST(
+        createRequest('POST', {
+          body: JSON.stringify({ action: 'login', username: 'jane', password: 'pw' }),
+          sameOrigin: false,
+          headers: { 'sec-fetch-site': 'cross-site' },
+        })
+      );
+      expect(response.status).to.equal(403);
+      expect(login.called).to.be.false;
+    });
+  });
+
   describe('DELETE', () => {
     it('should clear both commerce cookies', async () => {
       const response = await handler().DELETE(

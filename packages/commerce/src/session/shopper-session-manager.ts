@@ -1,11 +1,24 @@
 import { DEFAULT_EXPIRY_BUFFER_MS, DEFAULT_TOKEN_KEY } from '../constants';
 import { debug } from '../debug';
-import { isAuthFailure } from '../errors';
-import { CommerceRequestOptions, ShopperSession, ShopperUserType, TokenKey } from '../models';
+import { CommerceError, isAuthFailure } from '../errors';
+import {
+  CommerceRequestOptions,
+  ShopperCredentials,
+  ShopperRegistration,
+  ShopperSession,
+  ShopperUserType,
+  TokenKey,
+} from '../models';
 import { isSessionUsable } from '../token/session-utils';
 import { createSingleFlight } from '../token/single-flight';
 import { CommerceTokenClient, TokenClientResult } from '../token/token-client';
 import { CommerceTokenStore } from '../token-store/token-store';
+
+const unsupported = (operation: string) =>
+  new CommerceError(`The configured token client does not support ${operation}.`, {
+    source: 'sdk',
+    code: 'unsupported-operation',
+  });
 
 /**
  * Why the session changed.
@@ -16,6 +29,13 @@ import { CommerceTokenStore } from '../token-store/token-store';
  * @public
  */
 export type SessionChangeReason = 'acquired' | 'refreshed' | 'replaced' | 'cleared';
+
+/**
+ * Explicit shopper account operation that caused a session change.
+ * Absent when the session changed on its own (for example an expired anonymous session).
+ * @public
+ */
+export type SessionChangeCause = 'login' | 'register' | 'logout';
 
 /**
  * Session change notification.
@@ -34,6 +54,10 @@ export interface SessionChangeEvent {
    * Set on `replaced`: the userType of the session that was lost.
    */
   previousUserType?: ShopperUserType;
+  /**
+   * Set when an explicit account operation (login, registration or logout) changed the session.
+   */
+  cause?: SessionChangeCause;
 }
 
 /**
@@ -108,9 +132,10 @@ export class ShopperSessionManager {
   /**
    * Drops the current session and starts a new anonymous one.
    * @param {CommerceRequestOptions} [options] request options
+   * @param {SessionChangeCause} [cause] account operation that requested the reset (e.g. `logout`)
    * @returns {Promise<ShopperSession>} new anonymous session
    */
-  async reset(options?: CommerceRequestOptions): Promise<ShopperSession> {
+  async reset(options?: CommerceRequestOptions, cause?: SessionChangeCause): Promise<ShopperSession> {
     await this.settlePending();
     return this.flight.run(async () => {
       const previous = (await this.readStore()) ?? this.current;
@@ -120,11 +145,56 @@ export class ShopperSessionManager {
       await this.persist(result);
       this.emit(
         previous
-          ? { reason: 'replaced', session: result.session, previousUserType: previous.userType }
-          : { reason: 'acquired', session: result.session }
+          ? {
+              reason: 'replaced',
+              session: result.session,
+              previousUserType: previous.userType,
+              ...(cause ? { cause } : {}),
+            }
+          : { reason: 'acquired', session: result.session, ...(cause ? { cause } : {}) }
       );
       return result.session;
     });
+  }
+
+  /**
+   * Signs a shopper in with username/password credentials and replaces the current session.
+   * The current session is left untouched when the credentials are rejected.
+   * Does not transfer or merge carts.
+   * @param {ShopperCredentials} credentials shopper credentials; never stored
+   * @param {CommerceRequestOptions} [options] request options
+   * @returns {Promise<ShopperSession>} registered session
+   */
+  login(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<ShopperSession> {
+    const { tokenClient } = this.config;
+    if (!tokenClient.login) {
+      return Promise.reject(unsupported('login'));
+    }
+    return this.replaceWith(() => tokenClient.login!(credentials, options), 'login');
+  }
+
+  /**
+   * Registers the current anonymous shopper (OrderCloud self-registration) and replaces the session
+   * with a registered one. OrderCloud reassigns the anonymous shopper's unsubmitted cart.
+   * @param {ShopperRegistration} registration registration details; the password is never stored
+   * @param {CommerceRequestOptions} [options] request options
+   * @returns {Promise<ShopperSession>} registered session
+   */
+  register(
+    registration: ShopperRegistration,
+    options?: CommerceRequestOptions
+  ): Promise<ShopperSession> {
+    const { tokenClient } = this.config;
+    if (!tokenClient.register) {
+      return Promise.reject(unsupported('register'));
+    }
+    return this.replaceWith(async (previous) => {
+      const anonymousAccessToken =
+        previous && previous.userType === 'anonymous' && isSessionUsable(previous, { bufferMs: 0 })
+          ? previous.accessToken
+          : undefined;
+      return tokenClient.register!(registration, anonymousAccessToken, options);
+    }, 'register');
   }
 
   /**
@@ -155,6 +225,31 @@ export class ShopperSessionManager {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  private async replaceWith(
+    operation: (previous: ShopperSession | null) => Promise<TokenClientResult>,
+    cause: SessionChangeCause
+  ): Promise<ShopperSession> {
+    await this.settlePending();
+    const previous = (await this.readStore()) ?? this.current;
+    // the upstream call runs outside the single flight so a rejected login never fails concurrent
+    // session requests; pending flights are settled again so they cannot overwrite the new session
+    const result = await operation(previous);
+    await this.settlePending();
+    if (!result.persisted) {
+      // never let a previous identity's refresh token outlive the replacement
+      await this.config.tokenStore.clear(resolveTokenKey());
+    }
+    await this.persist(result);
+
+    const { session } = result;
+    this.emit(
+      previous
+        ? { reason: 'replaced', session, previousUserType: previous.userType, cause }
+        : { reason: 'acquired', session, cause }
+    );
+    return session;
   }
 
   private async acquire({

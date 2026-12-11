@@ -4,6 +4,8 @@ import {
   CommerceError,
   CommerceTokenEndpointResponse,
   EdgeTokenClient,
+  ShopperCredentials,
+  ShopperRegistration,
   ShopperSession,
   ShopperSessionManager,
 } from '@sitecore-content-sdk/commerce';
@@ -70,17 +72,102 @@ const isSameOrigin = (req: NextRequest): boolean => {
   }
 };
 
-const readForceRefresh = async (req: NextRequest): Promise<boolean | null> => {
+type TokenRequest =
+  | { action: 'session'; forceRefresh: boolean }
+  | { action: 'login'; credentials: ShopperCredentials }
+  | { action: 'register'; registration: ShopperRegistration };
+
+const MAX_FIELD_LENGTH = 1000;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+const isRequiredString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_FIELD_LENGTH;
+
+const readRegistration = (value: unknown): ShopperRegistration | null => {
+  if (!isPlainObject(value)) return null;
+  const { username, password, firstName, lastName, email, phone, xp } = value;
+  if (
+    !isRequiredString(username) ||
+    !isRequiredString(password) ||
+    !isRequiredString(firstName) ||
+    !isRequiredString(lastName) ||
+    !isRequiredString(email) ||
+    (phone !== undefined && (typeof phone !== 'string' || phone.length > MAX_FIELD_LENGTH)) ||
+    (xp !== undefined && !isPlainObject(xp))
+  ) {
+    return null;
+  }
+  return {
+    username,
+    password,
+    firstName,
+    lastName,
+    email,
+    ...(phone ? { phone } : {}),
+    ...(xp ? { xp } : {}),
+  };
+};
+
+const readTokenRequest = async (req: NextRequest): Promise<TokenRequest | null> => {
   const text = await req.text();
-  if (!text) return false;
+  if (!text) return { action: 'session', forceRefresh: false };
+
+  let body: unknown;
   try {
-    const body = JSON.parse(text);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-    if (body.forceRefresh !== undefined && typeof body.forceRefresh !== 'boolean') return null;
-    return body.forceRefresh === true;
+    body = JSON.parse(text);
   } catch {
     return null;
   }
+  if (!isPlainObject(body)) return null;
+
+  switch (body.action) {
+    case undefined:
+      if (body.forceRefresh !== undefined && typeof body.forceRefresh !== 'boolean') return null;
+      return { action: 'session', forceRefresh: body.forceRefresh === true };
+    case 'login':
+      if (!isRequiredString(body.username) || !isRequiredString(body.password)) return null;
+      return { action: 'login', credentials: { username: body.username, password: body.password } };
+    case 'register': {
+      const registration = readRegistration(body.registration);
+      return registration ? { action: 'register', registration } : null;
+    }
+    default:
+      return null;
+  }
+};
+
+/**
+ * Maps an upstream account failure to a response that never echoes credentials, tokens or
+ * upstream messages beyond OrderCloud validation errors.
+ * @param {unknown} error upstream error
+ * @param {'login' | 'register'} action account action
+ * @returns {NextResponse | null} response, or null when the error is not an account failure
+ */
+const accountErrorResponse = (error: unknown, action: 'login' | 'register'): NextResponse | null => {
+  if (!(error instanceof CommerceError)) return null;
+  if (error.code === 'anonymous-session-required') {
+    return jsonResponse(
+      { error: 'anonymous_session_required', error_description: 'An anonymous session is required.' },
+      409
+    );
+  }
+  if (error.source !== 'ordercloud' || error.status === undefined) return null;
+  if (error.status === 401 || (action === 'login' && error.status === 400)) {
+    return jsonResponse(
+      { error: 'invalid_grant', error_description: 'Invalid username or password.' },
+      401
+    );
+  }
+  if (action === 'register' && error.status >= 400 && error.status < 500 && error.errors?.length) {
+    // OrderCloud validation errors (e.g. duplicate username, password policy); `Data` is dropped
+    return jsonResponse(
+      { Errors: error.errors.map(({ ErrorCode, Message }) => ({ ErrorCode, Message })) },
+      error.status
+    );
+  }
+  return null;
 };
 
 const toEndpointResponse = (session: ShopperSession): CommerceTokenEndpointResponse => ({
@@ -97,7 +184,14 @@ const toEndpointResponse = (session: ShopperSession): CommerceTokenEndpointRespo
  *
  * - `POST` (JSON body `{ forceRefresh?: boolean }`): returns the current session, refreshes a
  *   registered session, or mints a new anonymous session. The caller cannot choose the grant.
+ * - `POST` (JSON body `{ action: 'login', username, password }`): signs a shopper in with the
+ *   `password` grant. Rejected credentials return 401 `invalid_grant` without upstream details.
+ * - `POST` (JSON body `{ action: 'register', registration }`): registers the anonymous shopper held
+ *   in the request cookies (`PUT /v1/me/register`) and signs them in. Returns 409 when the shopper is
+ *   already registered and OrderCloud validation errors (without `Data`) on 4xx.
  * - `DELETE`: clears the commerce cookies.
+ *
+ * Passwords and tokens are never logged or returned.
  * @param {CommerceTokenRouteHandlerOptions} options handler options
  * @returns The route handler object with POST and DELETE methods.
  * @public
@@ -115,8 +209,8 @@ export const createCommerceTokenRouteHandler = (options: CommerceTokenRouteHandl
       return jsonResponse({ error: 'Commerce is not configured.' }, 500);
     }
 
-    const forceRefresh = await readForceRefresh(req);
-    if (forceRefresh === null) {
+    const tokenRequest = await readTokenRequest(req);
+    if (tokenRequest === null) {
       return jsonResponse({ error: 'Bad Request' }, 400);
     }
 
@@ -134,7 +228,23 @@ export const createCommerceTokenRouteHandler = (options: CommerceTokenRouteHandl
 
     try {
       let session: ShopperSession;
-      if (forceRefresh) {
+      if (tokenRequest.action === 'login') {
+        session = await manager.login(tokenRequest.credentials);
+      } else if (tokenRequest.action === 'register') {
+        const current = await manager.ensureSession();
+        if (current.userType !== 'anonymous') {
+          const conflict = jsonResponse(
+            {
+              error: 'already_registered',
+              error_description: 'The current shopper is already registered.',
+            },
+            409
+          );
+          cookies.applyTo(conflict);
+          return conflict;
+        }
+        session = await manager.register(tokenRequest.registration);
+      } else if (tokenRequest.forceRefresh) {
         const current = await tokenStore.get(resolveTokenKey());
         session = await manager.invalidate(current?.accessToken || undefined);
       } else {
@@ -147,9 +257,14 @@ export const createCommerceTokenRouteHandler = (options: CommerceTokenRouteHandl
     } catch (error) {
       // existing cookies are left intact; upstream error details are never echoed
       debug.commerce(
-        'commerce token route handler failed: %s',
+        'commerce token route handler %s failed: %s',
+        tokenRequest.action,
         error instanceof CommerceError ? `${error.source} ${error.status ?? ''}` : 'unexpected error'
       );
+      if (tokenRequest.action !== 'session') {
+        const accountResponse = accountErrorResponse(error, tokenRequest.action);
+        if (accountResponse) return accountResponse;
+      }
       return jsonResponse({ error: 'Commerce token request failed.' }, 502);
     }
   };

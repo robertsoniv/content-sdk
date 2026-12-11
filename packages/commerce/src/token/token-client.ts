@@ -1,4 +1,9 @@
-import { CommerceRequestOptions, ShopperSession } from '../models';
+import {
+  CommerceRequestOptions,
+  ShopperCredentials,
+  ShopperRegistration,
+  ShopperSession,
+} from '../models';
 
 /**
  * Result of a token client operation.
@@ -40,4 +45,18 @@ export interface CommerceTokenClient {
    * Drops any server-held tokens.
    */
   clear?(options?: CommerceRequestOptions): Promise<void>;
+  /**
+   * Obtains a registered session from shopper credentials (OrderCloud `password` grant).
+   * Does not transfer or merge carts.
+   */
+  login?(credentials: ShopperCredentials, options?: CommerceRequestOptions): Promise<TokenClientResult>;
+  /**
+   * Registers the current anonymous shopper and returns a registered session.
+   * `anonymousAccessToken` is undefined when the client holds the anonymous session server-side.
+   */
+  register?(
+    registration: ShopperRegistration,
+    anonymousAccessToken: string | undefined,
+    options?: CommerceRequestOptions
+  ): Promise<TokenClientResult>;
 }

@@ -6,7 +6,14 @@ export {
   CommerceStatus,
   useCommerce,
 } from './CommerceProvider';
-export { useShopper, UseShopperOptions, UseShopperState } from './useShopper';
+export {
+  useShopper,
+  UseShopperOptions,
+  UseShopperState,
+  ShopperAccountAction,
+  ShopperAccountActionState,
+  ShopperAccountActionsState,
+} from './useShopper';
 export { useCart, CartData, CartReset, UseCartOptions, UseCartState } from './useCart';
 export { useAddToCart } from './useAddToCart';
 export {
@@ -44,8 +51,25 @@ export {
   MeUser,
   SessionChangeEvent,
   SessionChangeReason,
+  SessionChangeCause,
   ShopperSession,
   ShopperUserType,
+  ShopperCredentials,
+  ShopperRegistration,
+  LoginOptions,
+  LoginResult,
+  RegisterResult,
+  RegistrationCartStatus,
+  RetrieveUsernameInput,
+  PasswordResetRequestInput,
+  ResetPasswordInput,
+  CartMergeStrategy,
+  CartMergeCallback,
+  CartMergeResult,
+  CartMergeStatus,
+  CartMergeFailure,
+  AnonymousCartMergeContext,
+  LineItemMergeSelection,
   OrderCloudService,
   BuyerProduct,
   Inventory,
