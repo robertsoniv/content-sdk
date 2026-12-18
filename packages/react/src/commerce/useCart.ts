@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import { useEditorChromes } from '../enhancers/useEditorChromes';
 import {
   AddLineItemResult,
   CommerceError,
@@ -97,6 +98,7 @@ export function useCart<TCart = CartData>(
 
   const refetch = useCallback(() => loadCart(true), [loadCart]);
   const data = state.data;
+  useEditorChromes([state.status, data]);
   const cart = useMemo(
     () => (data ? (select ? select(data) : ((data as unknown) as TCart)) : null),
     [data, select]

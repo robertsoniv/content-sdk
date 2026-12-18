@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEditorChromes } from '../enhancers/useEditorChromes';
 import {
   BuyerProduct,
   CommerceError,
@@ -303,6 +304,7 @@ export function useProducts<TProduct = BuyerProduct, TXp = Record<string, unknow
   }, [enabled, keepPreviousData, state, key]);
 
   const { page, status, isRefetching, error } = view;
+  useEditorChromes([status, page]);
   const rawItems = useMemo(
     () => withProductIds((page?.Items ?? []) as BuyerProduct<TXp>[]),
     [page]

@@ -462,10 +462,10 @@ export { GraphQLRequestClient }
 
 export { GraphQLRequestClientFactoryConfig }
 
-export { hasVariantSpecs }
-
 // @public
 export function hasBYOCDataSourceRequest(params: BYOCComponentParams): boolean;
+
+export { hasVariantSpecs }
 
 // @public
 const Image_2: React_2.FC<ImageProps>;
@@ -885,6 +885,9 @@ export interface UseCartState<TCart = CartData> {
 export function useCommerce(): CommerceContextValue;
 
 // @public
+export function useEditorChromes(dependencies: readonly unknown[]): void;
+
+// @public
 export function useInfiniteProducts<TProduct = BuyerProduct, TXp = Record<string, unknown>>(params?: InfiniteProductsParams, options?: UseInfiniteProductsOptions<TProduct, TXp>): UseInfiniteProductsState<TProduct, TXp>;
 
 // @public
@@ -1149,12 +1152,12 @@ export { validateSelections }
 
 export { Variant }
 
-export { VariantSpec }
-
 // @public
 export type VariantsModule = {
     [exportName: string]: unknown;
 };
+
+export { VariantSpec }
 
 // Warning: (ae-forgotten-export) The symbol "ComponentProps" needs to be exported by the entry point api-surface.d.ts
 // Warning: (ae-forgotten-export) The symbol "WrapperProps" needs to be exported by the entry point api-surface.d.ts

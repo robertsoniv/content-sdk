@@ -110,6 +110,7 @@ export {
 } from './components/SitecoreProvider';
 export { ErrorComponent } from './components/ErrorBoundary';
 export { withEditorChromes } from './enhancers/withEditorChromes';
+export { useEditorChromes } from './enhancers/useEditorChromes';
 export { withSitecore } from './enhancers/withSitecore';
 export { withDatasourceCheck } from './enhancers/withDatasourceCheck';
 export { withFieldMetadata } from './enhancers/withFieldMetadata';

@@ -168,6 +168,7 @@ export {
   withSitecore,
   useSitecore,
   withEditorChromes,
+  useEditorChromes,
   withAppPlaceholder,
   withPlaceholder,
   withDatasourceCheck,

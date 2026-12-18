@@ -2,6 +2,7 @@
 import React from 'react';
 import { expect } from 'chai';
 import { act, render, waitFor } from '@testing-library/react';
+import { PagesEditor } from '@sitecore-content-sdk/content/editing';
 import { createSandbox, SinonSandbox, SinonStub } from 'sinon';
 import {
   BuyerProduct,
@@ -187,6 +188,28 @@ describe('ProductProvider', () => {
   });
 
   describe('loading', () => {
+    it('refreshes Pages after loading a product and its options', async () => {
+      sandbox.stub(PagesEditor, 'isActive').returns(true);
+      const reset = sandbox.stub(PagesEditor, 'resetChromes');
+      const requestFrame = window.requestAnimationFrame;
+      const cancelFrame = window.cancelAnimationFrame;
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(0), 0);
+      window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+      try {
+        const response = deferred<BuyerProduct>();
+        handlers['/v1/me/products/specs'] = () => response.promise;
+        const view = render(tree({ productId: 'specs' }));
+        await waitFor(() => expect(reset.callCount).to.equal(1));
+        response.resolve(SPECS_ONLY);
+        await waitFor(() => expect(options?.status).to.equal('success'));
+        await waitFor(() => expect(reset.callCount).to.be.greaterThan(1));
+        view.unmount();
+      } finally {
+        window.requestAnimationFrame = requestFrame;
+        window.cancelAnimationFrame = cancelFrame;
+      }
+    });
+
     it('should be idle without a product ID and make no requests', async () => {
       render(tree({ productId: '  ' }));
       await tick();

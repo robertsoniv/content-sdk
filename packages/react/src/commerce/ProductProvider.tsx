@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEditorChromes } from '../enhancers/useEditorChromes';
 import {
   BuyerProduct,
   CommerceError,
@@ -494,6 +495,7 @@ export function ProductProvider<TProduct = BuyerProduct, TXp = Record<string, un
 
   // options context
   const { specs, variants } = optionsState;
+  useEditorChromes([productId, status, raw, optionsState.status, specs, variants]);
   const { selections, touched, validated } = selectionState;
   const variantSpecs = useMemo(() => hasVariantSpecs(specs), [specs]);
   const optionAvailability = useMemo(() => getOptionAvailability(specs, selections, variants), [

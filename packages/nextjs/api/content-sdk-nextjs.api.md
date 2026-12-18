@@ -217,9 +217,10 @@ import { SiteResolver } from '@sitecore-content-sdk/content/site';
 import { StaticPath } from '@sitecore-content-sdk/content';
 import { Text as Text_2 } from '@sitecore-content-sdk/react';
 import { TextField } from '@sitecore-content-sdk/react';
+import { useEditorChromes } from '@sitecore-content-sdk/react';
 import { useSitecore } from '@sitecore-content-sdk/react';
-import { VerifiedShopperToken } from '@sitecore-content-sdk/commerce';
 import { VariantsModule } from '@sitecore-content-sdk/react';
+import { VerifiedShopperToken } from '@sitecore-content-sdk/commerce';
 import { withAppPlaceholder } from '@sitecore-content-sdk/react';
 import { withDatasourceCheck } from '@sitecore-content-sdk/react';
 import { withEditorChromes } from '@sitecore-content-sdk/react';
@@ -1348,10 +1349,13 @@ export { TextField }
 // @public
 export function useComponentProps<ComponentData>(componentUid: string | undefined): ComponentData | undefined;
 
+export { useEditorChromes }
+
 export { useSitecore }
 
-export { VerifiedShopperToken }
 export { VariantsModule }
+
+export { VerifiedShopperToken }
 
 export { withAppPlaceholder }
 

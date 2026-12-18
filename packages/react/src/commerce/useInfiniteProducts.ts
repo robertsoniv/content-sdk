@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEditorChromes } from '../enhancers/useEditorChromes';
 import {
   BuyerProduct,
   CommerceError,
@@ -402,6 +403,7 @@ export function useInfiniteProducts<TProduct = BuyerProduct, TXp = Record<string
   }, [enabled, keepPreviousData, state, key]);
 
   const { pages, status, isRefetching, isFetchingNextPage, isFetchNextPageError, error } = view;
+  useEditorChromes([status, pages, isFetchNextPageError]);
   const typedPages = (pages as unknown) as ListPage<BuyerProduct<TXp>>[];
   const rawItems = useMemo(
     () => typedPages.flatMap((page) => withProductIds(page?.Items as BuyerProduct<TXp>[])),
